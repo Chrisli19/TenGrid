@@ -26,7 +26,7 @@ const order=types.map(i=>{
  return ids.sort((x,y)=>score(x)-score(y)||x-y).concat(0)
 })
 const pos=(i,k)=>order[i].indexOf(k),tier=x=>x<7?0:x<14?1:x<20?2:3
-const grade=x=>(en?['Easy','Medium','Hard','Original']:['入门','进阶','挑战','原题'])[tier(x)]
+const grade=x=>(en?['Easy','Medium','Hard','Original · Hard']:['入门','进阶','挑战','原题 · 挑战'])[tier(x)]
 const groupTitle=x=>'<h3 style="margin:20px 0 8px"><span style="color:#99702b">'+['●','●●','●●●','★'][tier(x)]+'</span> '+grade(x)+' <small>'+['01–07','08–14','15–20','21'][tier(x)]+'</small></h3>'
 function stage(i,k){
  const x=pos(i,k),d=tier(x),p=structuredClone(D[i][k])
@@ -110,6 +110,8 @@ function route(){
  t=types.includes(+x)?+x:0;j=all.includes(+y)?+y:0
  let n=total(),app=$('app'),lastQ=db.last&&db.tierStarted?db.last:[0,order[0][0]],hero='<div class="hero"><div class="row"><div><small>十格练习册　/　累计通关</small><h1>'+n+' <small>/ 210 题</small></h1>'+btn(db.last&&db.tierStarted?'继续练习 →':(en?'Start easy →':'从入门开始 →'),'openQ('+lastQ+')','gold')+'</div><div class="ring" style="background:conic-gradient(#ffda85 '+n/210*360+'deg,#ffffff26 0)"><b>'+Math.round(n/2.1)+'%</b></div></div></div>'
  if(p==='q')return play()
+ if(p==='badges'){app.innerHTML=Growth.page();return}
+ hero+=Growth.panel()
  if(p==='lib'){
  app.innerHTML=tr('<h1>'+names[t]+'</h1><p>'+count(t)+' / 21 已完成 · 可提前解锁任意题目</p>'+[0,7,14,20].map((x,z)=>groupTitle(x)+'<div class="library">'+order[t].slice(x,[7,14,20,21][z]).map((k,l)=>{let s=state(t,k);return btn(pad(x+l+1)+'<span>'+labels[s]+(s==='won'?' '+best(rec(t,k)):'')+'</span>','openQ('+t+','+k+')',s)}).join('')+'</div>').join(''));return}
  if(p==='map'){
@@ -164,9 +166,10 @@ function valid(b){
 }
 function check(explicit){
  if(o.win)return
- if(!valid(a)){if(explicit)$('msg').textContent=tr(t===7?'再看看箭头的方向和颜色。':'还没完成，请核对规则和已填内容。');return}
- persist();start=0;o.win=true;let elapsed=Math.floor(o.ms/1000);(o.r??=[]).unshift({d:new Date().toLocaleString('zh-CN'),t:elapsed,help:o.help});persist();paint()
- modal('<h1>★ '+(total()===210?'全题制霸！':count(t)===21?'本题型全部通关！':'答对了！')+'</h1><p>用时 '+fmt(elapsed)+' · 已完成 '+total()+' / 210</p><div class="row">'+btn('回顾',"$('pop').close()")+btn('成就导览',"go('map')")+btn(j?'下一题':'练习库','advance()','primary')+'</div>')
+ if(!valid(a)){if((explicit||t===7)&&readyXP())$('msg').innerHTML=Growth.submit(key(t,j),false)
+ else if(explicit)$('msg').textContent=tr(t===7?'再看看箭头的方向和颜色。':'还没完成，请核对规则和已填内容。');return}
+ const gain=Growth.submit(key(t,j),true);persist();start=0;o.win=true;let elapsed=Math.floor(o.ms/1000);(o.r??=[]).unshift({d:new Date().toLocaleString('zh-CN'),t:elapsed,help:o.help});persist();paint()
+ modal('<h1>★ '+(total()===210?'全题制霸！':count(t)===21?'本题型全部通关！':'答对了！')+'</h1><p>用时 '+fmt(elapsed)+' · 已完成 '+total()+' / 210</p>'+gain+'<div class="row">'+btn('回顾',"$('pop').close()")+btn('成就导览',"go('map')")+btn(j?'下一题':'练习库','advance()','primary')+'</div>')
 }
 function pick(i){
  if(o.win)return
@@ -286,6 +289,232 @@ function solution(){
  return t===7?q[3]:t===9?q[0]:q[1]
 }
 function answer(){if(!o.win){o.help=true;persist()}modal('<h2>'+names[t]+' · 参考答案</h2><div inert style="pointer-events:none">'+board(solution(),true)+'</div>'+btn('返回棋盘',"$('pop').close()",'primary'))}
+// Rank only within fixed bands. Never change which clues a saved board receives.
+for(const i of types){
+ const previous=order[i].slice()
+ function effort(k){
+  let [g,r]=stage(i,k),d=tier(pos(i,k))
+  switch(i){
+   case 0:return r.reduce((n,c,v)=>n+Number(v%6>0&&c!==r[v-1])+Number(v>=6&&c!==r[v-6]),0)
+   case 1:case 6:return r[0].length*3+r[0].filter((v,x,p)=>x&&x<p.length-1&&v-p[x-1]!==p[x+1]-v).length
+   case 2:return r[0]+100*g.slice(0,10).filter(Boolean).length
+   case 3:return (d===2?k%3:d===1?k%5:0)*100+seq(4).reduce((n,c)=>{let diff=Math.abs(r[g.indexOf(c)]-r[g.lastIndexOf(c)])%8;return n+Math.min(diff,8-diff)},0)
+   case 4:return g.reduce((n,v,x)=>v?n:n+seq(9).filter(y=>!g.some((w,z)=>w===y+1&&(Math.floor(x/9)===Math.floor(z/9)||x%9===z%9||Math.floor(x/27)===Math.floor(z/27)&&Math.floor(x%9/3)===Math.floor(z%9/3)))).length,0)
+   case 5:return -Object.keys(g).length*100-new Set(Object.keys(g).flatMap(x=>[0,1,8,9].map(v=>+x+v))).size
+   case 7:return (d===1?k%2:d===2?[2,1,0][k%3]:0)*10+ D[i][k][2].filter(v=>v[0]===g[r][0]).length
+   case 8:return previous.indexOf(k)
+   case 9:return r.filter(v=>!g.includes(v)&&g.some(z=>Math.abs(v-z)===9||Math.floor(z/5)===Math.floor(v/5))).length
+  }
+ }
+ const scores=previous.slice(0,20).map(k=>[k,effort(k)])
+ for(let x of [0,7,14]){
+  const m=x===14?6:7
+  order[i].splice(x,m,...scores.slice(x,x+m).sort((a,b)=>a[1]-b[1]).map(p=>p[0]))
+ }
+ previous.forEach((k,x)=>{if(!x||done(i,previous[x-1])||rec(i,previous[x-1]).skip)(db[key(i,k)]??={}).open=true})
+}
+// Canonical first events. Derived totals are never added together on import.
+const Growth=(()=>{
+const thresholds=[0,100,500,1000,2000,5000,10000], category=[0,1,2,3,0,2,1,0,4,3]
+const ids=types.flatMap(i=>all.map(k=>key(i,k))), bucket=id=>Math.min(2,tier(pos(...id.split('-').map(Number))))
+const lang=(cn,us)=>en?us:cn
+const titles=()=>lang('大脑觉醒者 神经探索者 专注训练生 认知进阶者 思维挑战者 前额叶大师 认知超进化'.split(' '),['Brain Awakener','Neural Explorer','Focus Trainee','Cognitive Climber','Mind Challenger','Prefrontal Master','Cognitive Evolution'])
+const day=(date=new Date())=>[date.getFullYear(),pad(date.getMonth()+1),pad(date.getDate())].join('-')
+const number=d=>Date.parse(d+'T00:00:00Z')/86400000
+function historical(s){
+ const m=String(s).match(/^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})/)
+ if(m){let d=m[1]+'-'+pad(+m[2])+'-'+pad(+m[3]);if(Number.isFinite(number(d)))return d}
+ return '0000-00-00'
+}
+const level=x=>thresholds.filter(v=>x>=v).length
+function compute(events,today=day()){
+ const qs={},days={},themes={},sets={},badges={},counts=[0,0,0,0,0],difficulty=[0,0,0],topics=types.map(()=>0)
+ let base=0,wrong=0,n=0,longest=0,chain=0,prev=-Infinity
+ const earn=(i,d)=>badges[i]??=d
+ for(const id of ids.filter(id=>events[id]).sort((a,b)=>events[a].first.localeCompare(events[b].first)||a.localeCompare(b))){
+  const e=events[id],i=+id.split('-')[0],d=e.first,b=bucket(id)
+  qs[id]={question_id:id,correct:!!e.win,correctPaid:!!e.win,errorPaid:!!e.miss}
+  if(e.win)base+=[10,15,20][b]
+  if(e.miss)wrong+=5
+  n++;counts[category[i]]++;difficulty[b]++
+  if(n%5===0)sets[n/5]=d
+  if(++topics[i]===21)themes[i]=d
+  if(n===10)earn(0,d)
+  if(counts[0]===20)earn(1,d)
+  if(counts[1]===10)earn(2,d)
+  if(Math.min(...counts)>=5)earn(4,d)
+  if(d==='0000-00-00')continue
+  if(!days[d]){
+   chain=number(d)===prev+1?chain+1:1;prev=number(d)
+   longest=Math.max(chain,longest)
+   if(chain===7)earn(3,d)
+  }
+  days[d]=(days[d]||0)+1
+ }
+ const size=obj=>Object.keys(obj).length
+ let current=0
+ for(let x=number(today)-(days[today]?0:1);days[new Date(x*86400000).toISOString().slice(0,10)];x--)current++
+ const xp=base+wrong+20*size(sets)+30*(size(themes)+size(days))
+ return {events,questions:qs,xp,level:level(xp),base,wrong,sets,themes,days,badges,counts,difficulty,n,current,longest,today:days[today]||0}
+}
+const storeKey='tenGrowth1'
+let memory={},available=true
+function read(){
+ try{return JSON.parse(localStorage.getItem(storeKey)||'{}').events||{}}catch{available=false;return {}}
+}
+function merge(...sources){
+ const out={}
+ for(let src of sources)for(let id of ids){
+  const e=src[id];if(!e)continue
+  let v=out[id]??={}
+  for(let field of ['win','miss'])if(e[field]&&(!v[field]||e[field]<v[field]))v[field]=e[field]
+  v.first=[v.win,v.miss].filter(Boolean).sort()[0]
+  if(!v.first)delete out[id]
+ }
+ return out
+}
+function saveXP(events){
+ memory=events
+ const state=compute(events)
+ try{localStorage.setItem(storeKey,JSON.stringify({version:1,...state}))}catch{available=false}
+ return state
+}
+function migrate(){
+ let events=merge(memory,read())
+ for(let id of ids){
+  let r=db[id]?.r
+  if(r?.length&&!events[id]?.win){
+   const win=historical(r.at(-1).d)
+   events[id]={...events[id],win,first:[events[id]?.first,win].filter(Boolean).sort()[0]}
+  }
+ }
+ return saveXP(events)
+}
+const snapshot=()=>compute(merge(memory,read()))
+function submit(id,ok){
+ const before=snapshot(),events=before.events,old=events[id],d=day()
+ const delta=old?.win?0:ok?[10,15,20][bucket(id)]:old?0:5
+ if(delta)events[id]={...old,first:old?.first||d,[ok?'win':'miss']:d}
+ const after=saveXP(events)
+ const bonus=[]
+ if(after.n>before.n){
+  if(after.n%5===0)bonus.push(lang('连练 5 题','Five puzzles')+' +20')
+  if(!before.days[d])bonus.push(lang('今日达标','Daily goal')+' +30')
+  if(Object.keys(after.themes).length>Object.keys(before.themes).length)bonus.push(lang('主题完成','Theme complete')+' +30')
+ }
+ let msg=old?.win?lang('复练不重复计分','Practice only'):!ok?old?lang('继续尝试，已领过鼓励分','Keep trying · credit already earned'):lang('没关系，再试一次！','Good effort!'):old?lang('终于攻克了！','You got it!'):lang(['答对了！','不错，继续保持！','挑战成功！'][bucket(id)],['Correct!','Nicely done!','Challenge cleared!'][bucket(id)])
+ let awards=Object.keys(after.badges).filter(k=>!(k in before.badges)).map(k=>'✦ '+badgeNames()[k])
+ if(after.level>before.level)awards.unshift('LV.'+before.level+' → LV.'+after.level+' '+titles()[after.level-1])
+ return '<div class="gain"><b>'+msg+' +'+delta+' XP</b>'+(bonus.length?'<div>'+bonus.join(' · ')+' XP</div>':'')+(awards.length?'<div class="unlock">'+awards.join('<br>')+'</div>':'')+meter(after)+'</div>'
+}
+function meter(s){
+ const l=s.level,next=thresholds[l],start=thresholds[l-1]
+ return '<div class="row"><b>LV.'+l+' '+titles()[l-1]+'</b><b>'+s.xp+' XP</b></div><progress max="'+(next?next-start:1)+'" value="'+(next?s.xp-start:1)+'"></progress><small>'+(next?lang('距下一级还需 ','Next level in ')+(next-s.xp)+' XP':lang('已满级','Max level'))+'</small>'+(!available||!local?lang(' · 存储失败，请导出',' · Save failed, export now'):'')
+}
+const badgeNames=()=>lang(['专注力大师','逻辑思考者','策略大师','意志力战士','认知全能者'],['Focus Master','Logic Thinker','Strategy Master','Willpower Warrior','All-rounder'])
+function panel(s=snapshot()){
+ let stats=lang(['今日','累计训练','连续天数','历史最长','徽章'],['Today','Trained','Streak','Best days','Badges'])
+ return '<section class="growth">'+meter(s)+'<div class="stats">'+[s.today,s.n,s.current,s.longest,Object.keys(s.badges).length+'/5'].map((v,k)=>'<div><b>'+v+'</b><small>'+stats[k]+'</small></div>').join('')+'</div><div class="row"><small>'+s.difficulty.map((v,k)=>grade(k*7)+' '+v+'/70').join(' · ')+'</small>'+btn(lang('徽章与存档 ›','Badges & saves ›'),"go('badges')",'link')+'</div></section>'
+}
+function page(){
+ let s=snapshot(),goals=[10,20,10,7,5],progress=[s.n,s.counts[0],s.counts[1],s.longest,Math.min(...s.counts)]
+ let cats=lang(['逻辑推理','策略规划','数字运算','视觉记忆','空间思维'],['Logic','Strategy','Numbers','Visual memory','Spatial reasoning'])
+ let hints=lang(['连续训练 10 道不同题','逻辑推理 20 题','策略规划 10 题','连续训练 7 天','五类各 5 题'],['10 distinct puzzles in a row','20 logic puzzles','10 strategy puzzles','7 days in a row','5 puzzles in each skill'])
+ return btn(lang('‹ 题型目录','‹ Home'),"go('home')",'link')+'<h1>'+lang('我的徽章','My badges')+'</h1><section class="growth">'+meter(s)+badgeNames().map((name,k)=>{
+ let date=s.badges[k]
+ return '<div class="award '+(date?'':'dim')+'"><i style="background:'+['#ffdf95','#a9dbc9','#bfcffa','#ffbb94','#ddc3ef'][k]+'">'+['◎','◇','♜','⚡','✤'][k]+'</i><div><b>'+name+'</b><br><small>'+hints[k]+'</small></div><small>'+(date?'✓ '+(date==='0000-00-00'?lang('历史记录','Legacy'):date):progress[k]+' / '+goals[k])+'</small></div>'
+ }).join('')+'</section><section class="growth"><h3>'+lang('训练足迹','Training log')+'</h3>'+cats.map((v,i)=>'<div class="row"><div>'+v+' · '+s.counts[i]+'<br><small>'+types.filter(k=>category[k]===i).map(k=>tr(names[k])).join(' / ')+'</small></div></div>').join('')+'<p>'+lang('答对','Correct')+' '+s.base+' XP · '+lang('鼓励','Effort')+' '+s.wrong+' XP · '+lang('奖励','Bonus')+' '+(s.xp-s.base-s.wrong)+' XP</p><small>'+lang('首次完整提交即训练，答对才通关。简单、中等、困难（含原题）分别得 10、15、20 XP，答对前首次答错另得 5 XP。每 5 道不同新题 +20，可跨天累积。每主题练完 21 题 +30。按当地日期每天练 1 道新题 +30。','First full submission counts as training. Solve to clear. Easy / medium / hard (including originals) earn 10 / 15 / 20 XP. First miss before solving adds 5. Every five new puzzles across days +20, all 21 in a theme +30, first new puzzle each local day +30.')+'</small></section><section class="growth"><h3>'+lang('成长存档','Growth backup')+'</h3><p class="sub">'+lang('仅保存在本机。换设备前导出，之后在新设备合并。包含积分、打卡和通关时间，不含未完成的棋盘。','Local only. Export before switching devices and merge on arrival. Includes XP, streaks and solve times, not unfinished boards.')+'</p>'+btn(lang('导出','Export'),'Growth.download()')+' '+btn(lang('合并存档','Merge backup'),"document.getElementById(\'backup\').click()")+'<input hidden id="backup" type="file" accept=".json" onchange="Growth.upload(this.files[0])"></section>'
+}
+function pack(){
+ return {version:1,events:snapshot().events,times:Object.fromEntries(ids.filter(id=>db[id]?.r?.length).map(id=>[id,db[id].r]))}
+}
+function restore(data){
+ if(data.version!==1||!data.events||!data.times)throw Error()
+ const records={}
+ for(let id of Object.keys(data.events)){
+  if(!ids.includes(id))throw Error()
+  let e=data.events[id]
+  if(!e||typeof e!=='object'||!e.win&&!e.miss||['win','miss'].some(f=>f in e&&typeof e[f]!=='string'))throw Error()
+  for(let d of [e.win,e.miss].filter(Boolean))if(typeof d!=='string'||!/^\d{4}-\d\d-\d\d$/.test(d)||d!=='0000-00-00'&&(!Number.isFinite(number(d))||new Date(number(d)*86400000).toISOString().slice(0,10)!==d))throw Error()
+  if(e.win){
+   let rows=new Map()
+   for(let r of [...(db[id]?.r||[]),...(data.times[id]||[])]){
+    if(typeof r.d!=='string'||!/^[-0-9., /:年月日上下午夜晚早\sAPM]+$/.test(r.d)||!Number.isFinite(r.t)||r.t<0)throw Error()
+    rows.set(r.d+'|'+r.t,{d:r.d,t:r.t,help:!!r.help})
+   }
+   if(!rows.size)throw Error()
+   records[id]=[...rows.values()]
+  }
+ }
+ for(let id in records)(db[id]??={}).r=records[id]
+ save();return saveXP(merge(memory,read(),data.events))
+}
+function download(){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(pack())],{type:'application/json'}))
+ a.download='TenGrid-'+day()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+async function upload(file){
+ if(!file)return
+ try{restore(JSON.parse(await file.text()));route();modal(lang('已合并成长记录','Growth merged'))}catch{modal(lang('无法读取存档，请检查文件','Invalid backup'))}
+}
+async function sync(adapter){return restore(await adapter.exchange(pack()))}
+return {submit,migrate,panel,page,snapshot,compute,pack,restore,sync,download,upload,level,day}
+})()
+Growth.migrate()
+function readyXP(){
+ switch(t){
+ case 0:case 5:return a.every(Boolean)
+ case 1:return a[0].length===q[1][0].length||a.closed
+ case 2:case 4:return a.every((v,k)=>v||q[0][k])
+ case 3:return a.length===4
+ case 6:return a[0].at(-1)===62
+ case 7:return a>=0
+ case 8:return a.every((p,k)=>p.length&&same(ends(p),ends(q[1][k])))
+ case 9:return a?.length===9
+ }
+}
+
+const growthStyle=document.createElement('style')
+growthStyle.textContent=`.growth,.gain{background:#fffef9;color:#183f38;border:1px solid #dfe6dc;border-radius:18px;padding:16px;margin:12px 0}
+.growth progress,.gain progress{display:block;width:100%;height:8px;accent-color:#248268;margin:8px 0 3px;border:0;border-radius:8px;overflow:hidden;background:#e5eee7}
+progress::-webkit-progress-bar{background:#e5eee7}
+progress::-webkit-progress-value{background:#248268}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;background:#eff5eb;padding:10px 0;border-radius:12px;margin:10px 0}
+.stats b{display:block;font-size:19px}
+.growth .link{color:#176250;flex-shrink:0;padding:5px}
+.award{display:flex;align-items:center;gap:12px;border-top:1px solid #e6ebe3;margin-top:12px;padding-top:12px}
+.award i{font:26px/44px system-ui;width:44px;text-align:center;border-radius:50%;flex-shrink:0}
+.award small:last-child{margin-left:auto}
+.dim{filter:grayscale(1);color:#717872}
+.gain{background:#edf6ec;padding:10px;animation:rise .35s ease-out}
+.gain .row{margin-top:7px}
+.unlock{background:#ffdf95;padding:9px;border-radius:9px;animation:rise .65s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(7px) scale(.96)}}
+@media(prefers-reduced-motion:reduce){.gain,.unlock{animation:none}}
+@media(max-width:500px){.growth{padding:10px}.growth small,.stats small{font-size:11px}.award{gap:7px;font-size:13px}.growth .link{font-size:12px}}
+`
+document.head.append(growthStyle)
+// Preserve records from other tabs without overwriting an active board.
+window.addEventListener('storage',e=>{
+ if(e.key==='tenBook'&&e.newValue){
+  const fresh=JSON.parse(e.newValue)
+  if(o){
+   let id=key(t,j)
+   if(fresh[id]?.r?.length)o.r=fresh[id].r
+   fresh[id]=o
+  }
+  db=fresh
+ }
+})
+let growthDate=Growth.day()
+setInterval(()=>{
+ const now=Growth.day()
+ if(growthDate!==now){
+  growthDate=now
+  if(!o&&!$('welcome').open&&!$('pop').open)route()
+ }
+},30000)
 headerLang()
 
 
