@@ -11,6 +11,74 @@ html[lang=en] .map button{font-size:11px}
 </style><link rel="stylesheet" href="welcome.css">
 <header><strong id="brand">✤ 十格</strong><nav><button id="homeNav" onclick="go('home')">题型目录</button><button id="mapNav" onclick="go('map')">成就导览</button><button id="language" onclick="switchLang()">English</button></nav></header>
 <dialog id="welcome" aria-labelledby="greeting"></dialog><main id="app"></main><dialog id="pop"></dialog>
-<script src="data.js"></script><script src="lang.js"></script><script src="app.js?v=xp1"></script><script src="welcome.js"></script></html>
+<script src="data.js"></script><script src="lang.js"></script><script src="app.js?v=tg21"></script><script src="welcome.js"></script><script>
+;(()=>{
+const endpoint='https://tengrid-analytics.851662809.workers.dev/collect' // Insert the Worker URL ending in /collect to enable opt-in
+if(!endpoint||!window.crypto?.randomUUID)return
+try{
+const uidKey='tgMetricsId',uuid=()=>crypto.randomUUID()
+let uid=localStorage.getItem(uidKey),sid,seq,visit,at=0,lastInput=0,wall=0
+function send(){
+ if(!visit||!uid||Date.now()-wall>=1800000)return
+ try{navigator.sendBeacon(endpoint,JSON.stringify(visit))}catch{}
+}
+function tick(){
+ const now=performance.now()
+ if(visit?.started&&!visit.win&&!visit.skip&&!document.hidden)visit.ms+=Math.max(0,Math.floor(Math.min(now,lastInput+60000)-at))
+ at=now
+}
+function page(){
+ tick();if(Date.now()-wall<1800000)send()
+ if(!uid)return
+ const now=Date.now()
+ if(!sid||now-wall>=1800000){sid=uuid();seq=0}
+ wall=now
+ let p=$('welcome').open?'welcome':o?'q':location.hash.slice(1).split('/')[0]
+ if(!['q','lib','map','badges','welcome'].includes(p))p='home'
+ visit={id:uuid(),sid,uid,seq:++seq,page:p,topic:p==='q'||p==='lib'?t+1:0,n:p==='q'?pos(t,j)+1:0,k:p==='q'?j:0,ms:0,started:0,hint:0,skip:0,win:0}
+ send()
+}
+function flag(f){
+ if(!uid||!visit||visit.page!=='q'||visit[f])return
+ tick();if(f==='win')visit.started=1;visit[f]=1;send()
+}
+function input(){
+ if(!uid)return
+ if(Date.now()-wall>=1800000){visit=null;page()}
+ tick();lastInput=at;wall=Date.now()
+}
+for(const event of ['pointerdown','keydown','pointerup'])window.addEventListener(event,input,true)
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){let end=performance.now();if(visit?.started&&!visit.win&&!visit.skip)visit.ms+=Math.max(0,Math.floor(Math.min(end,lastInput+60000)-at));send()}
+ at=performance.now()
+})
+window.addEventListener('pagehide',send)
+setInterval(()=>{if(!document.hidden&&visit?.started){const old=visit.ms;tick();if(visit.ms>old)send()}},15000)
+const originalRoute=route,originalMove=move,originalAnswer=answer,originalSkip=skipQ,originalCheck=check,originalReset=resetQ
+route=function(){originalRoute();page()}
+move=function(b){if(!o.win)flag('started');originalMove(b)}
+answer=function(){if(!o.win)flag('hint');originalAnswer()}
+skipQ=function(){if(!o.win)flag('skip');originalSkip()}
+check=function(explicit){const won=o.win;originalCheck(explicit);if(!won&&o.win)flag('win')}
+resetQ=function(){const old=a;originalReset();if(old!==a)page()}
+const initialGreet=greet
+greet=function(){
+ initialGreet()
+ const label=document.createElement('label')
+ label.className='sub';label.style.cssText='display:block;padding:6px 16px;font-size:12px'
+ const box=document.createElement('input');box.type='checkbox';box.checked=!!uid
+ box.onchange=()=>{
+  if(box.checked){uid=uuid();localStorage.setItem(uidKey,uid);page()}
+  else{uid=null;visit=null;sid=null;localStorage.removeItem(uidKey)}
+ }
+ label.append(box,en?' Optional usage stats · random browser ID, pages, actions and active time · no answers.':' 允许使用统计（可选）· 随机浏览器编号、页面、训练操作和活跃时长，不含答案。')
+ $('welcome').querySelector('footer').before(label)
+}
+$('welcome').onclose=()=>route()
+greet();page()
+}catch{}
+})()
+
+</script></html>
 
 
